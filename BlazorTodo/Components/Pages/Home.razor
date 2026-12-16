@@ -1,0 +1,90 @@
+@page "/"
+@using BlazorTodo.Models
+@using BlazorTodo.Services
+@inject TodoRepository Repository
+<PageTitle>Список дел</PageTitle>
+
+<div class="mx-auto" style="max-width: 760px;">
+    <h1 class="mb-3">Список дел</h1>
+    <p class="text-secondary">Выполнено: @items.Count(i => i.IsDone) из @items.Count</p>
+    <div class="card p-3 mb-4">
+        <EditForm Model="form" OnValidSubmit="Save" @key="form">
+            <DataAnnotationsValidator />
+            <label for="todo-title" class="form-label">@(form.Id == 0 ? "Новое дело" : "Редактирование дела")</label>
+            <div class="d-flex gap-2">
+                <InputText id="todo-title" class="form-control" @bind-Value="form.Title" />
+                <button class="btn btn-primary" type="submit">@(form.Id == 0 ? "Добавить" : "Сохранить")</button>
+                @if (form.Id != 0)
+                {
+                    <button class="btn btn-outline-secondary" type="button" @onclick="ResetForm">Отмена</button>
+                }
+            </div>
+            <ValidationMessage For="() => form.Title" />
+        </EditForm>
+    </div>
+
+    <div class="mb-3 d-flex align-items-center gap-2">
+        <label for="filter">Показывать</label>
+        <select id="filter" class="form-select w-auto" @bind="filter">
+            <option value="all">Все</option>
+            <option value="active">Активные</option>
+            <option value="done">Выполненные</option>
+        </select>
+    </div>
+
+    @if (!VisibleItems.Any())
+    {
+        <p class="text-secondary">Нет дел для отображения.</p>
+    }
+    else
+    {
+        <ul class="list-group">
+            @foreach (var item in VisibleItems)
+            {
+                <li class="list-group-item d-flex gap-3 align-items-center flex-wrap" @key="item.Id">
+                    <input type="checkbox" class="form-check-input m-0" checked="@item.IsDone"
+                           aria-label="@("Выполнено: " + item.Title)" @onchange="() => Toggle(item)" />
+                    <span class="flex-grow-1 @(item.IsDone ? "text-decoration-line-through text-secondary" : "")">@item.Title</span>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => Edit(item)">Изменить</button>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(item.Id)">Удалить</button>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private List<TodoItem> items = new();
+    private TodoItem form = new();
+    private string filter = "all";
+    private IEnumerable<TodoItem> VisibleItems => items.Where(item =>
+        filter == "all" || (filter == "done" ? item.IsDone : !item.IsDone));
+
+    protected override void OnInitialized() => Refresh();
+    private void Refresh() => items = Repository.GetAll();
+    private void ResetForm() => form = new();
+    private void Save()
+    {
+        if (form.Id == 0) Repository.Add(form);
+        else Repository.Update(form);
+        ResetForm();
+        Refresh();
+    }
+    private void Edit(TodoItem item) => form = new TodoItem
+    {
+        Id = item.Id, Title = item.Title, IsDone = item.IsDone
+    };
+    private void Toggle(TodoItem item)
+    {
+        item.IsDone = !item.IsDone;
+        Repository.Update(item);
+        if (form.Id == item.Id) form.IsDone = item.IsDone;
+        Refresh();
+    }
+    private void Delete(int id)
+    {
+        Repository.Delete(id);
+        if (form.Id == id) ResetForm();
+        Refresh();
+    }
+}

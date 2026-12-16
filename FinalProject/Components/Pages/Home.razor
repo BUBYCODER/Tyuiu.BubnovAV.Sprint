@@ -1,0 +1,258 @@
+@page "/"
+@implements IDisposable
+@using TeamTaskTracker.Models
+@using TeamTaskTracker.Services
+@inject TrackerService Tracker
+
+<PageTitle>Командный трекер задач</PageTitle>
+
+<div class="workspace">
+    <aside class="sidebar">
+        <h1>Трекер задач</h1>
+        <div class="section-label">Проекты</div>
+        <nav aria-label="Проекты">
+            @foreach (var project in state.Projects)
+            {
+                <button class="project-link @(project.Id == projectId ? "selected" : "")"
+                        @onclick="() => ChooseProject(project.Id)">@project.Name</button>
+            }
+        </nav>
+        <button class="secondary wide" @onclick="() => showProjectForm = !showProjectForm">+ Новый проект</button>
+        @if (showProjectForm)
+        {
+            <form class="stack" @onsubmit="CreateProject" @onsubmit:preventDefault>
+                <label for="project-name">Название</label>
+                <input id="project-name" @bind="projectName" maxlength="100" />
+                <label for="project-description">Описание</label>
+                <textarea id="project-description" @bind="projectDescription" rows="2"></textarea>
+                <button type="submit">Создать проект</button>
+            </form>
+        }
+        <div class="user-select">
+            <label for="current-user">Текущий участник</label>
+            <select id="current-user" @bind="currentUserId">
+                @foreach (var user in state.Users)
+                {
+                    <option value="@user.Id">@user.Name</option>
+                }
+            </select>
+        </div>
+    </aside>
+    <main>
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <p class="error" role="alert">@error <button class="clear" @onclick="() => error = null">Закрыть</button></p>
+        }
+        @if (CurrentProject is Project currentProject)
+        {
+            <header class="main-header">
+                <div>
+                    <h2>@currentProject.Name</h2>
+                    <p class="muted">@currentProject.Description</p>
+                </div>
+                <button @onclick="() => showTaskForm = !showTaskForm">+ Новая задача</button>
+            </header>
+            @if (showTaskForm)
+            {
+                <form class="panel stack task-form" @onsubmit="CreateTask" @onsubmit:preventDefault>
+                    <label for="task-title">Название задачи</label>
+                    <input id="task-title" @bind="taskTitle" maxlength="150" />
+                    <label for="task-description">Описание</label>
+                    <textarea id="task-description" @bind="taskDescription" rows="3"></textarea>
+                    <label for="task-assignee">Ответственный</label>
+                    <select id="task-assignee" @bind="assigneeId">
+                        @foreach (var user in state.Users)
+                        {
+                            <option value="@user.Id">@user.Name</option>
+                        }
+                    </select>
+                    <div class="actions">
+                        <button type="submit">Создать задачу</button>
+                        <button type="button" class="secondary" @onclick="() => showTaskForm = false">Отмена</button>
+                    </div>
+                </form>
+            }
+            <div class="toolbar">
+                <label for="status-filter">Статус</label>
+                <select id="status-filter" @bind="statusFilter">
+                    <option value="all">Все задачи</option>
+                    @foreach (var status in Enum.GetValues<WorkStatus>())
+                    {
+                        <option value="@status">@StatusName(status)</option>
+                    }
+                </select>
+                <span class="muted">@VisibleTasks.Count() из @ProjectTasks.Count() задач</span>
+            </div>
+            <div class="board">
+                @foreach (var status in Enum.GetValues<WorkStatus>())
+                {
+                    if (statusFilter != "all" && statusFilter != status.ToString()) continue;
+                    var tasks = VisibleTasks.Where(t => t.Status == status).ToList();
+                    <section class="column">
+                        <h3><span class="dot @status.ToString().ToLowerInvariant()"></span>@StatusName(status) <span class="count">@tasks.Count</span></h3>
+                        @if (tasks.Count == 0)
+                        {
+                            <p class="empty">Нет задач</p>
+                        }
+                        @foreach (var task in tasks)
+                        {
+                            <button class="task-card @(task.Id == selectedTaskId ? "active" : "")"
+                                    @onclick="() => ChooseTask(task.Id)" @key="task.Id">
+                                <strong>@task.Title</strong>
+                                <span>@UserName(task.AssigneeId)</span>
+                                <span class="muted">Комментариев: @task.Comments.Count</span>
+                            </button>
+                        }
+                    </section>
+                }
+            </div>
+            @if (SelectedTask is TaskItem selected)
+            {
+                <section class="panel details">
+                    <div class="detail-header">
+                        <h3>@selected.Title</h3>
+                        <button class="secondary" @onclick="() => selectedTaskId = 0">Закрыть</button>
+                    </div>
+                    <p class="description">@selected.Description</p>
+                    <div class="fields">
+                        <div class="stack">
+                            <label for="detail-status">Статус задачи</label>
+                            <select id="detail-status" value="@selected.Status" @onchange="e => ChangeStatus(selected.Id, e)">
+                                @foreach (var status in Enum.GetValues<WorkStatus>())
+                                {
+                                    <option value="@status">@StatusName(status)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="stack">
+                            <label for="detail-assignee">Ответственный</label>
+                            <select id="detail-assignee" value="@selected.AssigneeId" @onchange="e => ChangeAssignee(selected.Id, e)">
+                                @foreach (var user in state.Users)
+                                {
+                                    <option value="@user.Id">@user.Name</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <h4>Комментарии</h4>
+                    @if (selected.Comments.Count == 0)
+                    {
+                        <p class="muted">Комментариев пока нет.</p>
+                    }
+                    @foreach (var comment in selected.Comments)
+                    {
+                        <div class="comment">
+                            <strong>@UserName(comment.AuthorId)</strong>
+                            <time>@comment.CreatedAt.ToString("dd.MM.yyyy HH:mm")</time>
+                            <p>@comment.Text</p>
+                        </div>
+                    }
+                    <form class="stack" @onsubmit="() => AddComment(selected.Id)" @onsubmit:preventDefault>
+                        <label for="comment-text">Комментарий от @UserName(currentUserId)</label>
+                        <textarea id="comment-text" @bind="commentText" rows="3"></textarea>
+                        <button type="submit">Добавить комментарий</button>
+                    </form>
+                </section>
+            }
+        }
+        else
+        {
+            <h2>Выберите или создайте проект</h2>
+        }
+    </main>
+</div>
+
+@code {
+    private TrackerData state = new();
+    private int projectId, selectedTaskId;
+    private int currentUserId = 1, assigneeId = 1;
+    private bool showProjectForm, showTaskForm;
+    private string projectName = "", projectDescription = "";
+    private string taskTitle = "", taskDescription = "", commentText = "", statusFilter = "all";
+    private string? error;
+
+    private Project? CurrentProject => state.Projects.FirstOrDefault(p => p.Id == projectId);
+    private IEnumerable<TaskItem> ProjectTasks => state.Tasks.Where(t => t.ProjectId == projectId);
+    private IEnumerable<TaskItem> VisibleTasks =>
+        ProjectTasks.Where(t => statusFilter == "all" || t.Status.ToString() == statusFilter);
+    private TaskItem? SelectedTask => ProjectTasks.FirstOrDefault(t => t.Id == selectedTaskId);
+
+    protected override void OnInitialized()
+    {
+        Refresh();
+        projectId = state.Projects.FirstOrDefault()?.Id ?? 0;
+        Tracker.Changed += OnTrackerChanged;
+    }
+
+    private void Refresh() => state = Tracker.GetSnapshot();
+    private void OnTrackerChanged() => _ = InvokeAsync(() => { Refresh(); StateHasChanged(); });
+    public void Dispose() => Tracker.Changed -= OnTrackerChanged;
+
+    private void ChooseProject(int id)
+    {
+        projectId = id;
+        selectedTaskId = 0;
+        statusFilter = "all";
+        commentText = "";
+        showTaskForm = false;
+        error = null;
+    }
+
+    private void ChooseTask(int id)
+    {
+        selectedTaskId = id;
+        commentText = "";
+        error = null;
+    }
+
+    private void TryChange(Action action)
+    {
+        error = null;
+        try { action(); Refresh(); }
+        catch (ArgumentException ex) { error = ex.Message; }
+        catch (IOException) { error = "Не удалось сохранить данные. Попробуйте ещё раз."; }
+    }
+
+    private void CreateProject() => TryChange(() =>
+    {
+        int id = Tracker.AddProject(projectName, projectDescription);
+        projectName = projectDescription = "";
+        showProjectForm = false;
+        ChooseProject(id);
+    });
+
+    private void CreateTask() => TryChange(() =>
+    {
+        selectedTaskId = Tracker.AddTask(projectId, taskTitle, taskDescription, assigneeId);
+        taskTitle = taskDescription = "";
+        statusFilter = "all";
+        showTaskForm = false;
+    });
+
+    private void ChangeStatus(int id, ChangeEventArgs e)
+    {
+        if (Enum.TryParse<WorkStatus>(e.Value?.ToString(), out var status))
+            TryChange(() => Tracker.ChangeStatus(id, status));
+    }
+
+    private void ChangeAssignee(int id, ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int userId))
+            TryChange(() => Tracker.Assign(id, userId));
+    }
+
+    private void AddComment(int id) => TryChange(() =>
+    {
+        Tracker.AddComment(id, currentUserId, commentText);
+        commentText = "";
+    });
+
+    private string UserName(int id) => state.Users.FirstOrDefault(u => u.Id == id)?.Name ?? "Не назначен";
+    private static string StatusName(WorkStatus status) => status switch
+    {
+        WorkStatus.Todo => "К выполнению",
+        WorkStatus.InProgress => "В работе",
+        WorkStatus.Done => "Выполнено",
+        _ => "Неизвестно"
+    };
+}
