@@ -1,0 +1,62 @@
+@page "/tasks/add"
+@page "/tasks/edit/{Id:int}"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.Security.Claims
+@using BlazorTodo.Models
+@using BlazorTodo.Services
+@inject IDataService Data
+@inject AuthenticationStateProvider Auth
+@inject NavigationManager Navigation
+<PageTitle>@(Id == 0 ? "Новая задача" : "Редактирование")</PageTitle>
+<div style="max-width: 700px">
+    <h1 class="mb-4">@(Id == 0 ? "Новая задача" : "Редактирование задачи")</h1>
+    @if (loading) { <p>Загрузка...</p> }
+    else if (item is null) { <p>Задача не найдена.</p><a href="/">Назад к списку</a> }
+    else
+    {
+        <EditForm Model="item" OnValidSubmit="Save" FormName="task-form">
+            <DataAnnotationsValidator />
+            <div class="mb-3">
+                <label for="task-title" class="form-label">Заголовок</label>
+                <InputText id="task-title" class="form-control" @bind-Value="item.Title" />
+                <ValidationMessage For="() => item.Title" />
+            </div>
+            <div class="mb-3">
+                <label for="task-description" class="form-label">Описание</label>
+                <InputTextArea id="task-description" class="form-control" rows="4" @bind-Value="item.Description" />
+                <ValidationMessage For="() => item.Description" />
+            </div>
+            <div class="mb-3">
+                <label for="task-finish" class="form-label">Дата окончания</label>
+                <InputDate id="task-finish" class="form-control" @bind-Value="item.FinishDate" />
+                <ValidationMessage For="() => item.FinishDate" />
+            </div>
+            <div class="form-check mb-3"><InputCheckbox id="task-done" class="form-check-input" @bind-Value="item.IsDone" /><label for="task-done" class="form-check-label">Выполнено</label></div>
+            <button type="submit" class="btn btn-primary" disabled="@saving">Сохранить</button>
+            <a href="/" class="btn btn-outline-secondary">Отмена</a>
+        </EditForm>
+    }
+</div>
+@code {
+    [Parameter] public int Id { get; set; }
+    private TaskItem? item;
+    private string ownerId = "";
+    private bool loading = true;
+    private bool saving;
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true;
+        ownerId = (await Auth.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? throw new InvalidOperationException("Не выполнен вход.");
+        item = Id == 0 ? new TaskItem() : await Data.GetTaskAsync(ownerId, Id);
+        loading = false;
+    }
+    private async Task Save()
+    {
+        if (item is null || saving) return;
+        saving = true;
+        try { await Data.SaveAsync(ownerId, item); Navigation.NavigateTo("/"); }
+        finally { saving = false; }
+    }
+}

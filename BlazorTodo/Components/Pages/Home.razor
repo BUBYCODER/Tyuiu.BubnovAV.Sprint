@@ -1,90 +1,75 @@
 @page "/"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.Security.Claims
 @using BlazorTodo.Models
 @using BlazorTodo.Services
-@inject TodoRepository Repository
-<PageTitle>Список дел</PageTitle>
+@inject IDataService Data
+@inject AuthenticationStateProvider Auth
+<PageTitle>Мои задачи</PageTitle>
 
-<div class="mx-auto" style="max-width: 760px;">
-    <h1 class="mb-3">Список дел</h1>
-    <p class="text-secondary">Выполнено: @items.Count(i => i.IsDone) из @items.Count</p>
-    <div class="card p-3 mb-4">
-        <EditForm Model="form" OnValidSubmit="Save" @key="form">
-            <DataAnnotationsValidator />
-            <label for="todo-title" class="form-label">@(form.Id == 0 ? "Новое дело" : "Редактирование дела")</label>
-            <div class="d-flex gap-2">
-                <InputText id="todo-title" class="form-control" @bind-Value="form.Title" />
-                <button class="btn btn-primary" type="submit">@(form.Id == 0 ? "Добавить" : "Сохранить")</button>
-                @if (form.Id != 0)
-                {
-                    <button class="btn btn-outline-secondary" type="button" @onclick="ResetForm">Отмена</button>
-                }
-            </div>
-            <ValidationMessage For="() => form.Title" />
-        </EditForm>
-    </div>
-
-    <div class="mb-3 d-flex align-items-center gap-2">
-        <label for="filter">Показывать</label>
-        <select id="filter" class="form-select w-auto" @bind="filter">
-            <option value="all">Все</option>
-            <option value="active">Активные</option>
-            <option value="done">Выполненные</option>
-        </select>
-    </div>
-
-    @if (!VisibleItems.Any())
-    {
-        <p class="text-secondary">Нет дел для отображения.</p>
-    }
-    else
-    {
-        <ul class="list-group">
-            @foreach (var item in VisibleItems)
-            {
-                <li class="list-group-item d-flex gap-3 align-items-center flex-wrap" @key="item.Id">
-                    <input type="checkbox" class="form-check-input m-0" checked="@item.IsDone"
-                           aria-label="@("Выполнено: " + item.Title)" @onchange="() => Toggle(item)" />
-                    <span class="flex-grow-1 @(item.IsDone ? "text-decoration-line-through text-secondary" : "")">@item.Title</span>
-                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => Edit(item)">Изменить</button>
-                    <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(item.Id)">Удалить</button>
-                </li>
-            }
-        </ul>
-    }
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div><h1>Мои задачи</h1><p class="text-secondary mb-0">Выполнено: @items.Count(i => i.IsDone) из @items.Count</p></div>
+    <a class="btn btn-primary" href="/tasks/add">Новая задача</a>
 </div>
-
+<div class="mb-3 d-flex align-items-center gap-2">
+    <label for="filter">Показывать</label>
+    <select id="filter" class="form-select w-auto" @bind="filter">
+        <option value="all">Все</option><option value="active">Активные</option><option value="done">Выполненные</option>
+    </select>
+</div>
+@if (loading) { <p>Загрузка...</p> }
+else if (!VisibleItems.Any()) { <p class="text-secondary">Нет задач для отображения.</p> }
+else
+{
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+        @foreach (var item in VisibleItems)
+        {
+            <div class="col" @key="item.Id">
+                <article class="card h-100">
+                    <div class="card-header d-flex align-items-center gap-2">
+                        <input type="checkbox" class="form-check-input m-0" checked="@item.IsDone"
+                               aria-label="@("Выполнено: " + item.Title)" @onchange="() => Toggle(item)" />
+                        <span class="@(item.IsDone ? "text-decoration-line-through text-secondary" : "")">@item.Title</span>
+                    </div>
+                    <div class="card-body">
+                        <p style="white-space: pre-wrap; overflow-wrap: anywhere">@item.Description</p>
+                        <small class="text-secondary d-block">Создано: @item.CreatedDate.ToString("dd.MM.yyyy HH:mm")</small>
+                        <small class="text-secondary d-block">Дата окончания: @(item.FinishDate?.ToString("dd.MM.yyyy") ?? "не указана")</small>
+                        <small class="text-secondary d-block">Статус: @(item.IsDone ? "Выполнено" : "Активно")</small>
+                    </div>
+                    <div class="card-footer d-flex gap-2 flex-wrap">
+                        <a class="btn btn-outline-secondary btn-sm" href="@($"/tasks/edit/{item.Id}")">Изменить</a>
+                        <button class="btn btn-outline-danger btn-sm" @onclick="() => Delete(item.Id)">Удалить</button>
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+}
 @code {
-    private List<TodoItem> items = new();
-    private TodoItem form = new();
+    private List<TaskItem> items = new();
+    private string ownerId = "";
     private string filter = "all";
-    private IEnumerable<TodoItem> VisibleItems => items.Where(item =>
-        filter == "all" || (filter == "done" ? item.IsDone : !item.IsDone));
-
-    protected override void OnInitialized() => Refresh();
-    private void Refresh() => items = Repository.GetAll();
-    private void ResetForm() => form = new();
-    private void Save()
+    private bool loading = true;
+    private IEnumerable<TaskItem> VisibleItems => items.Where(item => filter == "all" || (filter == "done" ? item.IsDone : !item.IsDone));
+    protected override async Task OnInitializedAsync()
     {
-        if (form.Id == 0) Repository.Add(form);
-        else Repository.Update(form);
-        ResetForm();
-        Refresh();
+        ownerId = (await Auth.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? throw new InvalidOperationException("Не выполнен вход.");
+        await Refresh();
+        loading = false;
     }
-    private void Edit(TodoItem item) => form = new TodoItem
-    {
-        Id = item.Id, Title = item.Title, IsDone = item.IsDone
-    };
-    private void Toggle(TodoItem item)
+    private async Task Refresh() => items = await Data.GetTaskItemsAsync(ownerId);
+    private async Task Toggle(TaskItem item)
     {
         item.IsDone = !item.IsDone;
-        Repository.Update(item);
-        if (form.Id == item.Id) form.IsDone = item.IsDone;
-        Refresh();
+        await Data.SaveAsync(ownerId, item);
+        await Refresh();
     }
-    private void Delete(int id)
+    private async Task Delete(int id)
     {
-        Repository.Delete(id);
-        if (form.Id == id) ResetForm();
-        Refresh();
+        await Data.DeleteAsync(ownerId, id);
+        await Refresh();
     }
 }

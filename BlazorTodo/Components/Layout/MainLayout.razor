@@ -1,10 +1,26 @@
 @inherits LayoutComponentBase
 
-<main class="container py-5">
-    @Body
-</main>
+<header class="border-bottom bg-light">
+    <div class="container py-3 d-flex align-items-center justify-content-between gap-3 flex-wrap">
+        <a href="/" class="fw-semibold text-dark text-decoration-none fs-5">Todo List</a>
+        <AuthorizeView>
+            <Authorized>
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    <a href="Account/Manage">@context.User.Identity?.Name</a>
+                    <form action="Account/Logout" method="post">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="ReturnUrl" value="" />
+                        <button class="btn btn-outline-secondary btn-sm" type="submit">Выйти</button>
+                    </form>
+                </div>
+            </Authorized>
+            <NotAuthorized>
+                <div class="d-flex gap-3"><a href="Account/Login">Вход</a><a href="Account/Register">Регистрация</a></div>
+            </NotAuthorized>
+        </AuthorizeView>
+    </div>
+</header>
+<main class="container py-4">@Body</main>
 <div id="blazor-error-ui" data-nosnippet>
-    Возникла ошибка.
-    <a href="." class="reload">Перезагрузить</a>
-    <span class="dismiss">🗙</span>
+    Возникла ошибка. <a href="." class="reload">Перезагрузить</a><span class="dismiss">🗙</span>
 </div>
