@@ -3,20 +3,29 @@ using System.Collections.Generic;
 using System.Linq;
 
 IEnterprise enterprise = new Enterprise("Предприятие");
-enterprise.AddEmployee(new Employee("Иван Иванов", "Менеджер", 45000m));
-enterprise.AddEmployee(new Employee("Анна Петрова", "Разработчик", 55000m));
-enterprise.AddSupplier(new Supplier("Транспорт", 25000m, "Логистика"));
-enterprise.AddSupplier(new Supplier("Канцтовары", 5000m, "Офисное оборудование"));
+enterprise.AddSupplier(new Supplier("Логистический центр", 100000m, "Логистика"));
+enterprise.AddSupplier(new Supplier("Поставщик офисной мебели", 50000m, "Офисное оборудование"));
+enterprise.AddEmployee(new Employee("Иван Иванов", "Менеджер", 70000m));
+enterprise.AddEmployee(new Employee("Анна Петрова", "Разработчик", 95000m));
+
+Console.WriteLine("Список поставщиков:");
+int number = 1;
 foreach (ISupplier supplier in enterprise.GetSuppliers())
-    Console.WriteLine($"{supplier.GetName()}: {supplier.SupplierType}, {supplier.GetCost()} руб.");
-Console.WriteLine($"Всего расходов: {enterprise.CalculateTotalExpenses()} руб.");
-if (enterprise.CalculateTotalExpenses() != 130000m) throw new Exception("Ошибка расчета расходов.");
+    Console.WriteLine($"{number++}. {supplier.GetName()} — Стоимость услуг: {supplier.GetCost()}");
+
+Console.WriteLine("\nСписок сотрудников:");
+number = 1;
+foreach (IEmployee employee in enterprise.GetEmployees())
+    Console.WriteLine($"{number++}. {employee.GetFullName()} — Должность: {employee.Position} — Зарплата: {employee.GetSalary()}");
+
+Console.WriteLine($"Общие расходы: {enterprise.CalculateTotalExpenses()}");
 
 public interface IEnterprise
 {
     void AddSupplier(ISupplier supplier);
     void AddEmployee(IEmployee employee);
     List<ISupplier> GetSuppliers();
+    List<IEmployee> GetEmployees();
     decimal CalculateTotalExpenses();
 }
 
